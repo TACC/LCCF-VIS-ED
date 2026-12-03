@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine.UI;
 using System.Linq;
+using System.Globalization;
 
 public class BurgerIngredientSpawner : MonoBehaviour
 {
@@ -11,6 +12,7 @@ public class BurgerIngredientSpawner : MonoBehaviour
     [SerializeField]
     private BurgerPlayMode burgerPlayMode =
     BurgerPlayMode.Guided;
+    [SerializeField] private bool useInspectorModeForTesting = false;
 
     public BurgerPlayMode BurgerPlayMode => burgerPlayMode;
     [Header("Ingredient Prefabs (Order Matters)")]
@@ -39,6 +41,19 @@ public class BurgerIngredientSpawner : MonoBehaviour
     [SerializeField] private Transform spawnPointLeft;
     [SerializeField] private Transform finalPlatePosition;
 
+    [Header("Numbers (stored in tenths: 15 = 1.5)")]
+    [SerializeField] private int minTenths = 10;
+    [SerializeField] private int maxTenths = 1000;
+
+    [Header("Ticket")]
+    [SerializeField] private string[] ingredientUnits = { "g", "g", "g", "g", "g", "g" };
+    [SerializeField] private TextMeshProUGUI orderNumberText;
+    [SerializeField] private bool reverseTicketInFullBuild = true;
+
+    [Header("Wrong Order")]
+    [SerializeField] private TextMeshProUGUI wrongOrderCountdownText;
+    [SerializeField] private int wrongOrderSeconds = 5;
+
     private int currentStep = 0;
     private List<GameObject> activeFoodItems = new List<GameObject>();
     private List<int> correctNumbers = new List<int>();
@@ -46,6 +61,12 @@ public class BurgerIngredientSpawner : MonoBehaviour
     private bool waitingForResultContinue = false;
 
     private string[] ingredientNames = { "Lettuce", "Meat", "Cheese", "Tomato", "Onions", "Bun" };
+
+    void Awake()
+    {
+        if (!useInspectorModeForTesting)
+            burgerPlayMode = ChefRun.Mode;
+    }
 
     public void BeginChefGame()
     {
@@ -87,7 +108,7 @@ public class BurgerIngredientSpawner : MonoBehaviour
         GameObject prefabToUse = foodPrefabs[prefabIndex];
 
         int correctNumber = correctNumbers[currentStep];
-        List<int> numberOptions = GenerateUniqueRandomNumbersExcluding(2, 1, 99, correctNumber);
+        List<int> numberOptions = GenerateUniqueRandomNumbersExcluding(2, minTenths, maxTenths, correctNumber);
         numberOptions.Insert(Random.Range(0, numberOptions.Count + 1), correctNumber);
 
         // Spawn choices for this step
@@ -130,17 +151,19 @@ public class BurgerIngredientSpawner : MonoBehaviour
     {
         correctNumbers.Clear();
         for (int i = 0; i < ingredientSequence.Length; i++)
-            correctNumbers.Add(Random.Range(1, 100));
+            correctNumbers.Add(Random.Range(minTenths, maxTenths));
     }
 
     private void DisplayFullOrder()
     {
-        for (int i = 0; i < ingredientSequence.Length && i < orderTextSlots.Length; i++)
+        for (int i = 0; i < TicketCount; i++)
         {
-            string name = i < ingredientNames.Length ? ingredientNames[i] : "???";
-            orderTextSlots[i].text = $"{name}: {correctNumbers[i]}";
-            orderTextSlots[i].color = Color.black;
+            var slot = orderTextSlots[TicketSlot(i)];
+            slot.text = TicketLine(i);
+            slot.color = Color.black;
         }
+        if (orderNumberText != null)
+            orderNumberText.text = $"Order #{Random.Range(100, 1000)}";
     }
 
     private List<int> GenerateUniqueRandomNumbersExcluding(int count, int min, int max, int exclude)
@@ -157,7 +180,7 @@ public class BurgerIngredientSpawner : MonoBehaviour
     private void SetNumberOnPrefab(GameObject obj, int number)
     {
         TextMeshProUGUI text = obj.GetComponentInChildren<TextMeshProUGUI>();
-        if (text != null) text.text = number.ToString();
+        if (text != null) text.text = FormatAmount(number);
     }
 
     // --- Cleanup of previous options ---
@@ -196,16 +219,16 @@ public class BurgerIngredientSpawner : MonoBehaviour
         //if we're looking at the results of a wrong burger
         //Next means "continue" to the next burger, so we need to reset the state
 
-        if (waitingForResultContinue)
-        {
-            waitingForResultContinue = false;
+        // if (waitingForResultContinue)
+        // {
+        //     waitingForResultContinue = false;
 
-            if (nextButton != null)
-                nextButton.interactable = false;
+        //     if (nextButton != null)
+        //         nextButton.interactable = false;
 
-            StartCoroutine(ExplodeBurgerAndReset());
-            return;
-        }
+        //     StartCoroutine(ExplodeBurgerAndReset());
+        //     return;
+        // }
 
 
         if (!hasPlacedItem)
@@ -243,10 +266,9 @@ public class BurgerIngredientSpawner : MonoBehaviour
             TextMeshProUGUI label =
                 item.GetComponentInChildren<TextMeshProUGUI>(true);
 
-            int stackNumber = -1;
+            int stackNumber = label != null ? ParseAmount(label.text) : -1;
 
-            if (label != null)
-                int.TryParse(label.text, out stackNumber);
+            if (label != null) stackNumber = ParseAmount(label.text);
 
             int correctNumber = correctNumbers[i];
 
@@ -274,20 +296,10 @@ public class BurgerIngredientSpawner : MonoBehaviour
             if (!slotCorrect)
                 isCorrect = false;
 
-            if (i < orderTextSlots.Length)
+            if (i < TicketCount)
             {
-                string name = ingredientNames[i];
-
-                if (slotCorrect)
-                {
-                    orderTextSlots[i].text =
-                        $"<color=green><s>{name}: {correctNumber}</s></color>";
-                }
-                else
-                {
-                    orderTextSlots[i].text =
-                        $"<color=red><s>{name}: {correctNumber}</s></color>";
-                }
+                string color = slotCorrect ? "green" : "red";
+                orderTextSlots[TicketSlot(i)].text = $"<color={color}><s>{TicketLine(i)}</s></color>";
             }
         }
 
@@ -306,29 +318,7 @@ public class BurgerIngredientSpawner : MonoBehaviour
         }
         else
         {
-            if (burgerPlayMode == BurgerPlayMode.FullBuild)
-            {
-                waitingForResultContinue = false;
-
-                if (nextButton != null)
-                    nextButton.interactable = true;
-
-                return;
-            }
-
-            // Existing Guided behavior
-            waitingForResultContinue = true;
-
-            if (nextButton != null)
-            {
-                nextButton.interactable = true;
-
-                TextMeshProUGUI buttonText =
-                    nextButton.GetComponentInChildren<TextMeshProUGUI>();
-
-                if (buttonText != null)
-                    buttonText.text = "Next";
-            }
+            StartCoroutine(WrongOrderCountdown());
         }
     }
 
@@ -497,7 +487,8 @@ public class BurgerIngredientSpawner : MonoBehaviour
         GenerateFullOrder();
         DisplayFullOrder();
         yield return StartCoroutine(SlideNewPlateOn());
-        SpawnRound();
+        if (burgerPlayMode == BurgerPlayMode.FullBuild) SpawnFullBuild();
+        else SpawnRound();
     }
 
     private IEnumerator SlideNewPlateOn()
@@ -527,10 +518,8 @@ public class BurgerIngredientSpawner : MonoBehaviour
         if (orderTextSlots == null)
             return;
 
-        if (currentStep < 0 || currentStep >= orderTextSlots.Length)
-            return;
-
-        TextMeshProUGUI orderText = orderTextSlots[currentStep];
+        if (currentStep < 0 || currentStep >= TicketCount) return;
+        TextMeshProUGUI orderText = orderTextSlots[TicketSlot(currentStep)];
 
         if (orderText == null)
             return;
@@ -557,13 +546,7 @@ public class BurgerIngredientSpawner : MonoBehaviour
             numbersToSpawn.Add(correctNumber);
 
             // Add two wrong versions
-            List<int> wrongNumbers =
-                GenerateUniqueRandomNumbersExcluding(
-                    2,
-                    1,
-                    99,
-                    correctNumber
-                );
+            List<int> wrongNumbers = GenerateUniqueRandomNumbersExcluding(2, minTenths, maxTenths, correctNumber);
 
             prefabsToSpawn.Add(prefab);
             numbersToSpawn.Add(wrongNumbers[0]);
@@ -611,5 +594,59 @@ public class BurgerIngredientSpawner : MonoBehaviour
 
             activeFoodItems.Add(clone);
         }
+    }
+
+    private static string FormatAmount(int tenths) =>
+    (tenths / 10f).ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static int ParseAmount(string text) =>
+        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float f)
+            ? Mathf.RoundToInt(f * 10f) : -1;
+
+    private int TicketCount => Mathf.Min(ingredientSequence.Length, orderTextSlots.Length);
+
+    // Which ticket row shows a given step. In FullBuild the list is flipped
+    // so it reads like the burger: first ingredient at the bottom.
+    private int TicketSlot(int step)
+    {
+        bool reverse = reverseTicketInFullBuild && burgerPlayMode == BurgerPlayMode.FullBuild;
+        return reverse ? TicketCount - 1 - step : step;
+    }
+
+    private string TicketLine(int step)
+    {
+        int p = ingredientSequence[step];
+        string name = p < ingredientNames.Length ? ingredientNames[p] : "???";
+        string unit = p < ingredientUnits.Length ? ingredientUnits[p] : "";
+        return $"{name}: {FormatAmount(correctNumbers[step])} {unit}".TrimEnd();
+    }
+
+    // countdown for wrong order in FullBuild mode
+    private IEnumerator WrongOrderCountdown()
+    {
+        // Lock everything so the player can't change the burger or press Submit again
+        if (nextButton != null) nextButton.interactable = false;
+        SetAllDraggingEnabled(false);
+
+        if (wrongOrderCountdownText != null) wrongOrderCountdownText.gameObject.SetActive(true);
+
+        for (int s = wrongOrderSeconds; s > 0; s--)
+        {
+            if (wrongOrderCountdownText != null) wrongOrderCountdownText.text = s.ToString();
+            yield return new WaitForSeconds(1f);
+        }
+
+        if (wrongOrderCountdownText != null) wrongOrderCountdownText.gameObject.SetActive(false);
+
+        yield return StartCoroutine(ExplodeBurgerAndReset());
+    }
+
+    private void SetAllDraggingEnabled(bool on)
+    {
+        foreach (var item in activeFoodItems)
+            if (item != null && item.TryGetComponent(out DragHandler3D d)) d.enabled = on;
+
+        foreach (var item in stackManager.GetStackedItems())
+            if (item != null && item.TryGetComponent(out DragHandler3D d)) d.enabled = on;
     }
 }

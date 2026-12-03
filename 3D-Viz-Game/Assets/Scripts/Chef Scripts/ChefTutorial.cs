@@ -28,7 +28,7 @@ public class ChefTutorial : MonoBehaviour
 
     private int currentPage = 0;
 
-    private readonly string[] tutorialPages =
+    private readonly string[] guidedPages =
     {
         "Hey there, I'm Chef Jojo! Welcome to your first day as a chef! See the ingredients on the order ticket? Each one has a spedific number for how much of it goes onto the burger.",
 
@@ -40,6 +40,14 @@ public class ChefTutorial : MonoBehaviour
 
     };
 
+    private readonly string[] fullBuildPages =
+    {
+        "For this section, you will be building the burgers with all ingredients at once.",
+        "You will need to drag the correct amount for each ingredient onto the plate, making sure it matches the order ticket."
+    };
+
+    private string[] pages;
+
     void Start()
     {
         StartTutorial();
@@ -47,16 +55,18 @@ public class ChefTutorial : MonoBehaviour
 
     private void StartTutorial()
     {
+        pages = burgerSpawner.BurgerPlayMode == BurgerPlayMode.FullBuild
+            ? fullBuildPages
+            : guidedPages;
+
         currentPage = 0;
-
         tutorialCanvas.SetActive(true);
-
         UpdatePage();
     }
 
     public void NextPage()
     {
-        if (currentPage < tutorialPages.Length - 1)
+        if (currentPage < pages.Length - 1)
         {
             currentPage++;
             UpdatePage();
@@ -79,12 +89,12 @@ public class ChefTutorial : MonoBehaviour
 
     private void UpdatePage()
     {
-        tutorialText.text = tutorialPages[currentPage];
+        tutorialText.text = pages[currentPage];
 
         backButton.interactable = currentPage > 0;
 
         bool isLastPage =
-            currentPage == tutorialPages.Length - 1;
+            currentPage == pages.Length - 1;
 
         Image buttonImage = nextButton.GetComponent<Image>();
 
