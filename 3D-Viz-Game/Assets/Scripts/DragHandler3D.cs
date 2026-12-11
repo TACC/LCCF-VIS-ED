@@ -45,6 +45,7 @@ public class DragHandler3D : MonoBehaviour
     private Vector3 initialLocalScale;
 
     private bool dragging;
+    private Camera activeCam;  // my change
     private Vector3 grabOffset;
     private Plane dragPlane;
     private float worldZ;
@@ -87,44 +88,50 @@ public class DragHandler3D : MonoBehaviour
         }
     }
 
-    private static Vector2 PointerPos()
-    {
-#if ENABLE_INPUT_SYSTEM
-        if (Mouse.current != null) return Mouse.current.position.ReadValue();
-        if (Touchscreen.current != null) return Touchscreen.current.primaryTouch.position.ReadValue();
-        return Vector2.zero;
-#else
-        return Input.mousePosition;
-#endif
-    }
+    // private static Vector2 PointerPos()
+    // {
+    // #if ENABLE_INPUT_SYSTEM
+    //     if (Mouse.current != null) return Mouse.current.position.ReadValue();
+    //     if (Touchscreen.current != null) return Touchscreen.current.primaryTouch.position.ReadValue();
+    //     return Vector2.zero;
+    // #else
+    //     return Input.mousePosition;
+    // #endif
+    // }
 
     private Camera Cam() => dragCamera ? dragCamera : Camera.main;
 
-    void OnMouseDown()
+    // void OnMouseDown()
+    public bool BeginDrag(Camera cam, Vector3 hitPoint)  // my change
     {
-        var cam = Cam();
+        if (!isActiveAndEnabled) return false;  // my change
+
+        // var cam = Cam();
+        if (!cam) cam = Cam();  // my change
+
         if (!cam)
         {
             Debug.LogError("DragHandler3D: No camera assigned and no MainCamera tagged.", this);
-            return;
+            // return;
+            return false;  // my change
         }
 
-        StopAllCoroutines();
+        // StopAllCoroutines();
 
-        Ray ray = cam.ScreenPointToRay(PointerPos());
+        // Ray ray = cam.ScreenPointToRay(PointerPos());
 
-        Collider ownCollider = GetComponent<Collider>();
+        // Collider ownCollider = GetComponent<Collider>();
 
-        if (ownCollider == null)
-        {
-            Debug.LogError($"No Collider found on {gameObject.name}", this);
-            return;
-        }
+        // if (ownCollider == null)
+        // {
+        //     Debug.LogError($"No Collider found on {gameObject.name}", this);
+        //     return;
+        // }
 
-        if (!ownCollider.Raycast(ray, out RaycastHit hit, 1000f))
-        {
-            return;
-        }
+        // if (!ownCollider.Raycast(ray, out RaycastHit hit, 1000f))
+        // {
+        //     return;
+        // }
 
         // Stack rule:
         // only the current top ingredient can be removed.
@@ -133,19 +140,26 @@ public class DragHandler3D : MonoBehaviour
             stackManager != null &&
             !stackManager.IsTopMostItem(gameObject))
         {
-            return;
+            // return;
+            return false;  // my change
         }
+
+        StopAllCoroutines();  // my change
+
+        activeCam = cam;  // my change
 
         if (depthMode == DepthMode.SurfacePlane)
         {
             Vector3 n = dragSurface
                 ? dragSurface.TransformDirection(surfaceNormalLocal).normalized
                 : -cam.transform.forward;
-            dragPlane = new Plane(n, hit.point);
+            // dragPlane = new Plane(n, hit.point);
+            dragPlane = new Plane(n, hitPoint);  // my change
         }
         else if (depthMode == DepthMode.CameraPlane)
         {
-            dragPlane = new Plane(-cam.transform.forward, hit.point);
+            // dragPlane = new Plane(-cam.transform.forward, hit.point);
+            dragPlane = new Plane(-cam.transform.forward, hitPoint);  // my change
         }
         else
         {
@@ -153,7 +167,8 @@ public class DragHandler3D : MonoBehaviour
             dragPlane = new Plane(Vector3.forward, new Vector3(0, 0, worldZ));
         }
 
-        grabOffset = transform.position - hit.point;
+        // grabOffset = transform.position - hit.point;
+        grabOffset = transform.position - hitPoint;  // my change
         dragging = true;
 
         if (mode == DragMode.BurgerBuild && IsInStack)
@@ -173,11 +188,17 @@ public class DragHandler3D : MonoBehaviour
             if (!rb.isKinematic) rb.angularVelocity = Vector3.zero;
             rb.isKinematic = true;
         }
+
+        return true;  // my change
     }
 
-    void OnMouseUp()
+    // void OnMouseUp()
+    public void EndDrag()  // my change
     {
         if (!dragging) return;
+
+        activeCam = null;  // my change
+
         if (rb && !keepKinematicAlways) rb.isKinematic = true;
 
         if (mode == DragMode.Sorting)
@@ -223,12 +244,16 @@ public class DragHandler3D : MonoBehaviour
         dragging = false;
     }
 
-    void Update()
+    // void Update()
+    public void UpdateDrag(Vector2 screenPos)  // my change
     {
         if (!dragging) return;
-        var cam = Cam(); if (!cam) return;
+        if (!enabled) return;  // my change
+        // var cam = Cam(); if (!cam) return;
+        if (!activeCam) return;  // my change
 
-        Ray ray = cam.ScreenPointToRay(PointerPos());
+        // Ray ray = cam.ScreenPointToRay(PointerPos());
+        Ray ray = activeCam.ScreenPointToRay(screenPos);  // my change
         if (dragPlane.Raycast(ray, out float t))
         {
             Vector3 p = ray.GetPoint(t) + grabOffset;
