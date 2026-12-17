@@ -268,4 +268,11 @@ public class BurgerStackManager : MonoBehaviour
     {
         return finalBurgerPositions;
     }
+
+    public void ClearStack()
+    {
+        EnsureStackArray();
+        for (int i = 0; i < stackedItems.Length; i++)
+            stackedItems[i] = null;
+    }
 }

@@ -30,7 +30,7 @@ public class ChefTutorial : MonoBehaviour
 
     private readonly string[] guidedPages =
     {
-        "Hey there, I'm Chef Jojo! Welcome to your first day as a chef! See the ingredients on the order ticket? Each one has a spedific number for how much of it goes onto the burger.",
+        "Hey there, I'm Chef Jojo! Welcome to your first day as a chef! See the ingredients on the order ticket? Each one has a specific number for how much of it goes onto the burger.",
 
         "To build the burgers, you will need to drag the correct amount for each ingredient onto the plate, making sure it matches the order ticket.",
 
@@ -47,20 +47,22 @@ public class ChefTutorial : MonoBehaviour
     };
 
     private string[] pages;
+    private System.Action onFinished;
+    private bool countdownRunning;
 
-    void Start()
+    // Called by BurgerStationFlow at the start of each playthrough
+    public void StartTutorial(BurgerPlayMode mode, System.Action finished)
     {
-        StartTutorial();
-    }
-
-    private void StartTutorial()
-    {
-        pages = burgerSpawner.BurgerPlayMode == BurgerPlayMode.FullBuild
+        pages = mode == BurgerPlayMode.FullBuild
             ? fullBuildPages
             : guidedPages;
 
+        onFinished = finished;
+        countdownRunning = false;
+
         currentPage = 0;
         tutorialCanvas.SetActive(true);
+        tutorialPanel.SetActive(true); 
         UpdatePage();
     }
 
@@ -108,6 +110,10 @@ public class ChefTutorial : MonoBehaviour
 
     public void FinishTutorial()
     {
+        // Ignore extra clicks on Start while the countdown is already going
+        if (countdownRunning) return;
+        countdownRunning = true;
+
         StartCoroutine(StartCountdown());
     }
 
@@ -134,7 +140,7 @@ public class ChefTutorial : MonoBehaviour
         // Hide countdown
         countdownText.gameObject.SetActive(false);
 
-        // Start the actual burger game
-        burgerSpawner.BeginChefGame();
+        // Tell BurgerStationFlow the tutorial is done (it starts the burger game)
+        onFinished?.Invoke();
     }
 }
